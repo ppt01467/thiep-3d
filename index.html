@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Thiệp 3D Hai Mặt</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #f4c8be;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Procedural canvas fallback matching image_06dcce.jpg + floating sketchy hearts */
+    #heartCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Animated image_06dcce.jpg background layer with generous bleed */
+    .bg-pattern-layer {
+      position: fixed;
+      inset: -12%;
+      width: 124%;
+      height: 124%;
+      background-image: url('image_06dcce.jpg');
+      background-size: 460px auto;
+      background-repeat: repeat;
+      background-position: center center;
+      pointer-events: none;
+      z-index: 1;
+      will-change: transform, background-position;
+      animation: bgHeartbeatDrift 16s ease-in-out infinite;
+    }
+
+    @keyframes bgHeartbeatDrift {
+      0% {
+        transform: translate3d(0px, 0px, 0) scale(1);
+      }
+      18% {
+        transform: translate3d(-10px, -14px, 0) scale(1.032);
+      }
+      32% {
+        transform: translate3d(-16px, -22px, 0) scale(1.012);
+      }
+      46% {
+        transform: translate3d(-12px, -30px, 0) scale(1.038);
+      }
+      70% {
+        transform: translate3d(12px, -16px, 0) scale(1.015);
+      }
+      100% {
+        transform: translate3d(0px, 0px, 0) scale(1);
+      }
+    }
+
+    /* Floating sketchy crimson hearts overlay canvas */
+    #accentHeartCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Soft radial vignette so the centered 3D card stands out clearly */
+    .bg-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      background: radial-gradient(
+        circle at 50% 50%,
+        rgba(38, 4, 4, 0.06) 0%,
+        rgba(46, 5, 5, 0.24) 68%,
+        rgba(32, 2, 2, 0.52) 100%
+      );
+    }
+
+    /* 3D Perspective Stage */
+    .stage {
+      position: relative;
+      z-index: 10;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 1800px;
+      padding: 20px;
+    }
+
+    /* 3D Card Container */
+    .card {
+      position: relative;
+      width: min(88vw, 760px);
+      aspect-ratio: 1.68 / 1;
+      max-height: 82vh;
+      transform-style: preserve-3d;
+      cursor: grab;
+      touch-action: none;
+      will-change: transform;
+      border-radius: 12px;
+    }
+
+    .card.dragging {
+      cursor: grabbing;
+    }
+
+    /* Dynamic soft multi-layer shadow element */
+    .card-shadow {
+      position: absolute;
+      inset: 6px;
+      border-radius: 14px;
+      background: rgba(54, 4, 4, 0.42);
+      filter: blur(28px);
+      transform: translateZ(-28px);
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    /* Subtle 3D cardstock edge thickness */
+    .card-edge {
+      position: absolute;
+      inset: 1px;
+      border-radius: 12px;
+      background: #f5ebe8;
+      transform: translateZ(0px);
+      box-shadow: 0 0 0 1px rgba(110, 9, 9, 0.16);
+      pointer-events: none;
+    }
+
+    /* Card Faces */
+    .card-face {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      background-color: #ffffff;
+      box-shadow:
+        0 18px 42px -8px rgba(48, 4, 4, 0.36),
+        0 6px 16px -2px rgba(48, 4, 4, 0.22),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.82);
+    }
+
+    .card-front {
+      transform: rotateY(0deg) translateZ(1.5px);
+    }
+
+    .card-back {
+      transform: rotateY(180deg) translateZ(1.5px);
+    }
+
+    /* Fullscreen animated heart canvas */
+    #heartCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* 3D Perspective Stage */
+    .stage {
+      position: relative;
+      z-index: 10;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 1800px;
+      padding: 20px;
+    }
+
+    /* 3D Card Container */
+    .card {
+      position: relative;
+      width: min(88vw, 860px);
+      aspect-ratio: 16 / 9.4;
+      max-height: 82vh;
+      transform-style: preserve-3d;
+      cursor: grab;
+      touch-action: none;
+      will-change: transform;
+      border-radius: 12px;
+    }
+
+    .card.dragging {
+      cursor: grabbing;
+    }
+
+    /* Dynamic soft multi-layer shadow element */
+    .card-shadow {
+      position: absolute;
+      inset: 6px;
+      border-radius: 14px;
+      background: rgba(168, 76, 114, 0.16);
+      filter: blur(26px);
+      transform: translateZ(-28px);
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    /* Card Faces */
+    .card-face {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      background-color: #ffffff;
+      box-shadow:
+        0 14px 36px -8px rgba(156, 70, 106, 0.18),
+        0 4px 12px -2px rgba(156, 70, 106, 0.1),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.75);
+    }
+
+    .card-front {
+      transform: rotateY(0deg) translateZ(1px);
+    }
+
+    .card-back {
+      transform: rotateY(180deg) translateZ(1px);
+    }
+
+    .card-face img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+      -webkit-user-drag: none;
+    }
+
+    /* Subtle light sheen reflection across the card surface */
+    .card-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      mix-blend-mode: soft-light;
+      will-change: background, opacity;
+    }
+  </style>
+</head>
+<body>
+  <!-- Procedural Hand-Drawn Crimson Heart Pattern Canvas (Fallback & Seamless Texture Base) -->
+  <canvas id="heartCanvas" aria-hidden="true"></canvas>
+
+  <!-- Dynamic Animated Background Layer using image_06dcce.jpg -->
+  <div id="bgPatternLayer" class="bg-pattern-layer" aria-hidden="true"></div>
+
+  <!-- Subtle Floating Sketchy Crimson Heart Accents -->
+  <canvas id="accentHeartCanvas" aria-hidden="true"></canvas>
+
+  <!-- Soft Radial Vignette -->
+  <div class="bg-vignette" aria-hidden="true"></div>
+
+  <!-- Centered 3D Two-Sided Card -->
+  <main class="stage">
+    <div id="card" class="card" role="button" tabindex="0" aria-label="Thiệp 2 mặt - Nhấn hoặc kéo để xoay lật">
+      <div id="cardShadow" class="card-shadow"></div>
+      <div class="card-edge"></div>
+
+      <!-- Front Face: 1.jpg -->
+      <div class="card-face card-front">
+        <img
+          id="frontImg"
+          src="1.jpg"
+          alt="Mặt trước thiệp"
+          draggable="false"
+        />
+        <div id="frontSheen" class="card-sheen"></div>
+      </div>
+
+      <!-- Back Face: 2.png -->
+      <div class="card-face card-back">
+        <img
+          id="backImg"
+          src="2.png"
+          alt="Mặt sau thiệp"
+          draggable="false"
+        />
+        <div id="backSheen" class="card-sheen"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /* =========================================================
+       0. HIGH-CRAFT SVG FALLBACKS FOR 1.jpg & 2.png IN PREVIEW
+       ========================================================= */
+    (function setupCardImageFallbacks() {
+      const frontImg = document.getElementById('frontImg');
+      const backImg = document.getElementById('backImg');
+
+      frontImg.onerror = function () {
+        this.onerror = null;
+        const svgFront = `
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 714" width="1200" height="714">
+            <defs>
+              <radialGradient id="paperBg" cx="50%" cy="45%" r="65%">
+                <stop offset="0%" stop-color="#f5f4f2"/>
+                <stop offset="100%" stop-color="#e7e4e0"/>
+              </radialGradient>
+              <linearGradient id="petalPink" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f9dbe6"/>
+                <stop offset="55%" stop-color="#e38db0"/>
+                <stop offset="100%" stop-color="#c65985"/>
+              </linearGradient>
+              <linearGradient id="petalLight" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#d46b95"/>
+                <stop offset="50%" stop-color="#f3bfd4"/>
+                <stop offset="100%" stop-color="#fdf2f6"/>
+              </linearGradient>
+            </defs>
+            <rect width="1200" height="714" fill="url(#paperBg)"/>
+            <!-- Dark green lily leaves -->
+            <path d="M510 714 C480 560, 360 490, 210 530 C340 460, 470 490, 535 660 Z" fill="#172415"/>
+            <path d="M640 714 C645 550, 720 430, 860 390 C710 405, 610 520, 600 714 Z" fill="#1a2917"/>
+            <path d="M565 714 C560 540, 520 390, 420 320 C515 360, 585 510, 595 714 Z" fill="#131f11"/>
+            <path d="M675 714 C715 580, 825 540, 960 580 C835 510, 710 545, 650 714 Z" fill="#1d2d1a"/>
+            <!-- Lily blooms -->
+            <g transform="translate(560, 360)">
+              <path d="M0 0 C-90 -110, -210 -80, -260 20 C-170 40, -70 30, 0 0 Z" fill="url(#petalPink)"/>
+              <path d="M0 0 C-40 -140, 60 -220, 140 -180 C120 -90, 70 -30, 0 0 Z" fill="url(#petalLight)"/>
+              <path d="M0 0 C110 -90, 220 -40, 250 60 C160 70, 70 40, 0 0 Z" fill="url(#petalPink)"/>
+              <path d="M0 0 C70 110, 20 210, -70 230 C-80 140, -50 60, 0 0 Z" fill="url(#petalLight)"/>
+              <path d="M0 0 C-110 80, -210 130, -230 210 C-140 190, -60 110, 0 0 Z" fill="url(#petalPink)"/>
+              <!-- Stamens -->
+              <path d="M-10 -5 Q-70 -65 -115 -95" stroke="#c8cf8e" stroke-width="3.5" fill="none"/>
+              <ellipse cx="-118" cy="-98" rx="10" ry="5" transform="rotate(-35 -118 -98)" fill="#5c3317"/>
+              <path d="M5 -10 Q45 -85 75 -130" stroke="#c8cf8e" stroke-width="3.5" fill="none"/>
+              <ellipse cx="78" cy="-134" rx="10" ry="5" transform="rotate(40 78 -134)" fill="#5c3317"/>
+            </g>
+            <g transform="translate(755, 420) scale(0.85)">
+              <path d="M0 0 C-60 -130, 40 -210, 130 -170 C100 -80, 50 -20, 0 0 Z" fill="url(#petalLight)"/>
+              <path d="M0 0 C110 -50, 190 40, 180 140 C100 100, 40 50, 0 0 Z" fill="url(#petalPink)"/>
+              <path d="M0 0 C30 120, -40 200, -120 190 C-100 110, -50 50, 0 0 Z" fill="url(#petalLight)"/>
+              <path d="M10 -15 Q65 -80 105 -115" stroke="#c8cf8e" stroke-width="3.5" fill="none"/>
+              <ellipse cx="108" cy="-118" rx="10" ry="5" transform="rotate(35 108 -118)" fill="#5c3317"/>
+            </g>
+            <g transform="translate(365, 445) scale(0.82)">
+              <path d="M0 0 C-120 -60, -200 20, -190 120 C-110 90, -50 40, 0 0 Z" fill="url(#petalPink)"/>
+              <path d="M0 0 C-30 -130, 70 -190, 150 -140 C110 -60, 50 -20, 0 0 Z" fill="url(#petalLight)"/>
+              <path d="M-15 -10 Q-75 -75 -115 -110" stroke="#c8cf8e" stroke-width="3.5" fill="none"/>
+              <ellipse cx="-118" cy="-113" rx="10" ry="5" transform="rotate(-35 -118 -113)" fill="#5c3317"/>
+            </g>
+            <!-- Calligraphy Header & Footer -->
+            <text x="120" y="162" font-family="'Brush Script MT', 'Segoe Script', cursive" font-size="88" fill="#1b1918" font-style="italic">Gửi em iu dấu!</text>
+            <text x="900" y="635" font-family="'Brush Script MT', 'Segoe Script', cursive" font-size="34" fill="#1b1918" font-style="italic">Sài gòn, 1 tháng 12</text>
+          </svg>`;
+        this.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgFront);
+      };
+
+      backImg.onerror = function () {
+        this.onerror = null;
+        const svgBack = `
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 714" width="1200" height="714">
+            <rect width="1200" height="714" fill="#ded8d8"/>
+            <rect x="78" y="62" width="1044" height="590" fill="#ffffff"/>
+            <g font-family="Georgia, 'Times New Roman', serif" fill="#231f20">
+              <text x="128" y="148" font-size="29">Dear darling!</text>
+              <text x="128" y="190" font-size="29">Anh luôn tha thiết mình có thật nhiều thời gian ở bên cạnh nhau và càng tha thiết</text>
+              <text x="128" y="232" font-size="29">hơn khi tháng này mình ít có thời gian.</text>
+              <text x="128" y="274" font-size="29">Thứ 5, ngày 3/12, nhân dịp Ngày Áo Sweater, anh muốn ở bên cạnh em.</text>
+
+              <!-- 4-point timeline -->
+              <line x1="172" y1="458" x2="608" y2="458" stroke="#181616" stroke-width="3"/>
+              <circle cx="172" cy="458" r="6" fill="#181616"/>
+              <circle cx="317" cy="458" r="6" fill="#181616"/>
+              <circle cx="463" cy="458" r="6" fill="#181616"/>
+              <circle cx="608" cy="458" r="6" fill="#181616"/>
+
+              <text x="172" y="426" font-size="23" text-anchor="middle">9h</text>
+              <text x="172" y="504" font-size="23" text-anchor="middle">Chồng</text>
+              <text x="172" y="534" font-size="23" text-anchor="middle">qua rước</text>
+
+              <text x="317" y="396" font-size="23" text-anchor="middle">Đi uniqlo lựa</text>
+              <text x="317" y="426" font-size="23" text-anchor="middle">áo Sweater</text>
+              <text x="317" y="504" font-size="23" text-anchor="middle">10h</text>
+
+              <text x="463" y="426" font-size="23" text-anchor="middle">11h30</text>
+              <text x="463" y="504" font-size="23" text-anchor="middle">Ăn chưa</text>
+              <text x="463" y="534" font-size="23" text-anchor="middle">healthy</text>
+
+              <text x="608" y="426" font-size="23" text-anchor="middle">?</text>
+              <text x="608" y="504" font-size="23" text-anchor="middle">12h</text>
+
+              <!-- Signature block -->
+              <text x="915" y="416" font-size="38" font-weight="bold" text-anchor="middle">Người em yêu!</text>
+              <path d="M862 496 L902 456 L878 514 L922 464 L896 512 L934 472 L914 510 L952 476 L934 508 L975 446 M916 456 Q935 442 962 438 M858 542 Q912 518 965 516" stroke="#181616" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+              <text x="915" y="574" font-size="29" text-anchor="middle">Phan Phúc Tiến</text>
+            </g>
+          </svg>`;
+        this.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgBack);
+      };
+    })();
+
+    /* =========================================================
+       1. PROCEDURAL HAND-DRAWN CRIMSON HEART PATTERN + FLOATING ACCENTS
+       (Exact visual replica of image_06dcce.jpg + smooth motion)
+       ========================================================= */
+    (function initHandDrawnHeartBackground() {
+      const baseCanvas = document.getElementById('heartCanvas');
+      const baseCtx = baseCanvas.getContext('2d');
+
+      const accentCanvas = document.getElementById('accentHeartCanvas');
+      const accentCtx = accentCanvas.getContext('2d');
+
+      const bgPatternLayer = document.getElementById('bgPatternLayer');
+
+      // Offscreen tile replicating the dense sketchy crimson hearts on blush-peach paper
+      const TILE_SIZE = 520;
+      const patternTile = document.createElement('canvas');
+      patternTile.width = TILE_SIZE;
+      patternTile.height = TILE_SIZE;
+      const pCtx = patternTile.getContext('2d');
+
+      function seededRandom(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return function () {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      function heartPoint(t, size) {
+        // Parametric heart curve normalized to ~[-size, size]
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        return {
+          x: (x / 16) * size,
+          y: (y / 16) * size
+        };
+      }
+
+      // Draw a single crayon/pen-sketched crimson heart matching image_06dcce.jpg
+      function drawSketchyHeart(ctx, cx, cy, size, angle, rand, fillDensity = 1) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+
+        const colors = ['#6e0909', '#8f1111', '#4d0505', '#7c0c0c'];
+
+        // 1. Soft watercolor/crayon smudge halo underneath
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = '#9e1919';
+        ctx.beginPath();
+        for (let i = 0; i <= 28; i++) {
+          const t = (i / 28) * Math.PI * 2;
+          const pt = heartPoint(t, size * 1.04);
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 2. Dense diagonal crayon cross-hatching inside the heart
+        if (fillDensity > 0) {
+          ctx.save();
+          ctx.beginPath();
+          for (let i = 0; i <= 32; i++) {
+            const t = (i / 32) * Math.PI * 2;
+            const pt = heartPoint(t, size * 0.94);
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.closePath();
+          ctx.clip();
+
+          const strokeCount = Math.floor(size * 1.35 * fillDensity);
+          for (let s = 0; s < strokeCount; s++) {
+            ctx.beginPath();
+            ctx.strokeStyle = colors[Math.floor(rand() * colors.length)];
+            ctx.globalAlpha = 0.35 + rand() * 0.45;
+            ctx.lineWidth = 1.1 + rand() * 1.8;
+            const offset = -size * 1.3 + (s / strokeCount) * (size * 2.6);
+            const jitter1 = (rand() - 0.5) * 5;
+            const jitter2 = (rand() - 0.5) * 5;
+            ctx.moveTo(offset - size * 0.7 + jitter1, -size * 1.1);
+            ctx.lineTo(offset + size * 0.7 + jitter2, size * 1.1);
+            ctx.stroke();
+          }
+
+          // Secondary opposite-angle hatch strokes for rich crayon texture
+          const crossCount = Math.floor(strokeCount * 0.55);
+          for (let s = 0; s < crossCount; s++) {
+            ctx.beginPath();
+            ctx.strokeStyle = '#580606';
+            ctx.globalAlpha = 0.25 + rand() * 0.4;
+            ctx.lineWidth = 0.9 + rand() * 1.4;
+            const offset = -size * 1.2 + (s / crossCount) * (size * 2.4);
+            ctx.moveTo(offset + size * 0.65, -size * 1.1);
+            ctx.lineTo(offset - size * 0.65, size * 1.1);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3. Multiple sketchy overlapping hand-drawn outlines
+        const loops = 4;
+        for (let l = 0; l < loops; l++) {
+          ctx.beginPath();
+          ctx.strokeStyle = colors[l % colors.length];
+          ctx.globalAlpha = 0.65 + rand() * 0.3;
+          ctx.lineWidth = 1.2 + rand() * 1.4;
+
+          const scaleJitter = 0.94 + rand() * 0.12;
+          const ox = (rand() - 0.5) * (size * 0.08);
+          const oy = (rand() - 0.5) * (size * 0.08);
+
+          for (let i = 0; i <= 36; i++) {
+            const t = (i / 36) * Math.PI * 2;
+            const pt = heartPoint(t, size * scaleJitter);
+            const wobbleX = (rand() - 0.5) * (size * 0.045);
+            const wobbleY = (rand() - 0.5) * (size * 0.045);
+            if (i === 0) ctx.moveTo(pt.x + ox + wobbleX, pt.y + oy + wobbleY);
+            else ctx.lineTo(pt.x + ox + wobbleX, pt.y + oy + wobbleY);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // Build seamless tiled texture matching image_06dcce.jpg
+      function buildSeamlessTile() {
+        const rand = seededRandom(20261201);
+
+        // Warm blush-peach textured paper base
+        pCtx.fillStyle = '#f4c8be';
+        pCtx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+
+        // Subtle organic paper grain & blush mottling
+        for (let i = 0; i < 420; i++) {
+          pCtx.save();
+          pCtx.globalAlpha = 0.05 + rand() * 0.07;
+          pCtx.fillStyle = rand() > 0.45 ? '#d98a7c' : '#fae2dc';
+          pCtx.beginPath();
+          pCtx.arc(rand() * TILE_SIZE, rand() * TILE_SIZE, 6 + rand() * 24, 0, Math.PI * 2);
+          pCtx.fill();
+          pCtx.restore();
+        }
+
+        // Place dense collage of varying-size hearts with wrap-around for seamless tiling
+        const placed = [];
+        const targetHearts = 78;
+        let attempts = 0;
+
+        while (placed.length < targetHearts && attempts < 2400) {
+          attempts++;
+          const isLarge = placed.length < 22;
+          const isMedium = placed.length >= 22 && placed.length < 52;
+          const size = isLarge
+            ? 34 + rand() * 18
+            : isMedium
+              ? 20 + rand() * 13
+              : 9 + rand() * 10;
+
+          const cx = rand() * TILE_SIZE;
+          const cy = rand() * TILE_SIZE;
+          const angle = (rand() - 0.5) * 0.65;
+          const fillDensity = rand() > 0.14 ? 0.85 + rand() * 0.35 : 0; // occasional hollow sketched heart
+
+          // Check minimum spacing (wrapped) so hearts overlap organically without clumping
+          let tooClose = false;
+          for (let j = 0; j < placed.length; j++) {
+            const p = placed[j];
+            let dx = Math.abs(cx - p.cx);
+            let dy = Math.abs(cy - p.cy);
+            if (dx > TILE_SIZE / 2) dx = TILE_SIZE - dx;
+            if (dy > TILE_SIZE / 2) dy = TILE_SIZE - dy;
+            const dist = Math.hypot(dx, dy);
+            if (dist < (size + p.size) * 0.72) {
+              tooClose = true;
+              break;
+            }
+          }
+
+          if (!tooClose) {
+            placed.push({ cx, cy, size, angle, fillDensity });
+          }
+        }
+
+        // Render each heart with 3x3 periodic wrap-around so tile edges match seamlessly
+        for (const h of placed) {
+          for (let ox = -1; ox <= 1; ox++) {
+            for (let oy = -1; oy <= 1; oy++) {
+              const drawX = h.cx + ox * TILE_SIZE;
+              const drawY = h.cy + oy * TILE_SIZE;
+              if (
+                drawX > -h.size * 1.5 &&
+                drawX < TILE_SIZE + h.size * 1.5 &&
+                drawY > -h.size * 1.5 &&
+                drawY < TILE_SIZE + h.size * 1.5
+              ) {
+                drawSketchyHeart(pCtx, drawX, drawY, h.size, h.angle, rand, h.fillDensity);
+              }
+            }
+          }
+        }
+      }
+
+      buildSeamlessTile();
+
+      // Floating sketchy crimson heart accents drifting gently upward
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let floatingHearts = [];
+      let pointerParallaxX = 0;
+      let pointerParallaxY = 0;
+      let targetParallaxX = 0;
+      let targetParallaxY = 0;
+
+      function createFloatingHeart(initialSpread = false) {
+        const size = 10 + Math.random() * 16;
+        return {
+          x: Math.random() * (width + 80) - 40,
+          y: initialSpread ? Math.random() * height : height + size * 2 + Math.random() * 60,
+          size,
+          speedY: 0.25 + Math.random() * 0.45,
+          swayAmp: 10 + Math.random() * 22,
+          swayFreq: 0.0007 + Math.random() * 0.001,
+          phase: Math.random() * Math.PI * 2,
+          rot: (Math.random() - 0.5) * 0.4,
+          rotSpeed: (Math.random() - 0.5) * 0.003,
+          alpha: 0.22 + Math.random() * 0.28,
+          seed: Math.floor(Math.random() * 10000) + 1
+        };
+      }
+
+      function resizeCanvases() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+
+        baseCanvas.width = Math.floor(width * dpr);
+        baseCanvas.height = Math.floor(height * dpr);
+        baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        accentCanvas.width = Math.floor(width * dpr);
+        accentCanvas.height = Math.floor(height * dpr);
+        accentCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const desiredCount = Math.max(14, Math.min(28, Math.floor((width * height) / 48000)));
+        if (floatingHearts.length === 0) {
+          for (let i = 0; i < desiredCount; i++) {
+            floatingHearts.push(createFloatingHeart(true));
+          }
+        }
+      }
+
+      // Subtle mouse parallax for background depth
+      window.addEventListener('pointermove', (e) => {
+        const nx = (e.clientX / Math.max(width, 1) - 0.5) * 2;
+        const ny = (e.clientY / Math.max(height, 1) - 0.5) * 2;
+        targetParallaxX = -nx * 18;
+        targetParallaxY = -ny * 18;
+      });
+
+      function animateBackground(time) {
+        pointerParallaxX += (targetParallaxX - pointerParallaxX) * 0.06;
+        pointerParallaxY += (targetParallaxY - pointerParallaxY) * 0.06;
+
+        // Scroll background-position seamlessly on image_06dcce.jpg layer + apply mouse parallax
+        const scrollX = (time * 0.012) % 460;
+        const scrollY = (time * -0.016) % 460;
+        bgPatternLayer.style.backgroundPosition = `${(scrollX + pointerParallaxX).toFixed(1)}px ${(scrollY + pointerParallaxY).toFixed(1)}px`;
+
+        // Render animated procedural fallback tile on baseCanvas so preview works identically even without local image_06dcce.jpg
+        const beat = Math.sin(time * 0.0024);
+        const pulseScale = 1.02 + Math.pow(Math.max(0, beat), 4) * 0.032;
+        const driftX = ((time * 0.014) % TILE_SIZE) + pointerParallaxX;
+        const driftY = ((-time * 0.018) % TILE_SIZE) + pointerParallaxY;
+
+        baseCtx.save();
+        baseCtx.clearRect(0, 0, width, height);
+        baseCtx.translate(width / 2, height / 2);
+        baseCtx.scale(pulseScale, pulseScale);
+        baseCtx.translate(-width / 2, -height / 2);
+
+        const startX = -TILE_SIZE + (driftX % TILE_SIZE);
+        const startY = -TILE_SIZE + (driftY % TILE_SIZE);
+        for (let x = startX; x < width + TILE_SIZE; x += TILE_SIZE) {
+          for (let y = startY; y < height + TILE_SIZE; y += TILE_SIZE) {
+            baseCtx.drawImage(patternTile, x, y);
+          }
+        }
+        baseCtx.restore();
+
+        // Render delicate floating sketchy crimson hearts
+        accentCtx.clearRect(0, 0, width, height);
+        for (let i = 0; i < floatingHearts.length; i++) {
+          const fh = floatingHearts[i];
+          fh.y -= fh.speedY;
+          fh.rot += fh.rotSpeed;
+          const xPos = fh.x + Math.sin(time * fh.swayFreq + fh.phase) * fh.swayAmp;
+
+          if (fh.y < -fh.size * 3) {
+            floatingHearts[i] = createFloatingHeart(false);
+            continue;
+          }
+
+          accentCtx.save();
+          accentCtx.globalAlpha = fh.alpha;
+          drawSketchyHeart(accentCtx, xPos, fh.y, fh.size, fh.rot, seededRandom(fh.seed), 0.7);
+          accentCtx.restore();
+        }
+
+        requestAnimationFrame(animateBackground);
+      }
+
+      window.addEventListener('resize', resizeCanvases);
+      resizeCanvases();
+      requestAnimationFrame(animateBackground);
+    })();
+
+    /* =========================================================
+       2. INTERACTIVE 3D TWO-SIDED GREETING CARD CONTROLLER
+       ========================================================= */
+    (function initCard3D() {
+      const card = document.getElementById('card');
+      const cardShadow = document.getElementById('cardShadow');
+      const frontImg = document.getElementById('frontImg');
+      const frontSheen = document.getElementById('frontSheen');
+      const backSheen = document.getElementById('backSheen');
+
+      // Maintain responsive ~1.68:1 aspect ratio
+      function updateCardAspect() {
+        const ratio =
+          frontImg.naturalWidth && frontImg.naturalHeight
+            ? frontImg.naturalWidth / frontImg.naturalHeight
+            : 1.68;
+
+        const maxW = Math.min(window.innerWidth * 0.88, 760);
+        const maxH = window.innerHeight * 0.82;
+
+        let w = maxW;
+        let h = w / ratio;
+        if (h > maxH) {
+          h = maxH;
+          w = h * ratio;
+        }
+
+        card.style.width = `${Math.round(w)}px`;
+        card.style.height = `${Math.round(h)}px`;
+      }
+
+      if (frontImg.complete) {
+        updateCardAspect();
+      } else {
+        frontImg.addEventListener('load', updateCardAspect);
+      }
+      window.addEventListener('resize', updateCardAspect);
+
+      // Rotation & Physics State
+      let currentY = 0;       // Continuous Y rotation in degrees
+      let targetY = 0;        // Snapped target Y (multiples of 180)
+      let currentX = 0;       // Current X tilt in degrees
+      let targetX = 0;        // Target X tilt in degrees
+      let hoverY = 0;         // Subtle desktop hover Y tilt
+
+      let isDragging = false;
+      let activePointerId = null;
+      let startClientX = 0;
+      let startClientY = 0;
+      let startAngleY = 0;
+      let lastClientX = 0;
+      let lastMoveTime = 0;
+      let velocityX = 0;      // px per ms
+      let hasDragged = false;
+
+      const DRAG_THRESHOLD = 6;       // px before treating as drag instead of tap/click
+      const MAX_TILT_X = 14;          // max vertical tilt in degrees
+      const MAX_HOVER_Y = 7;          // max horizontal hover tilt in degrees
+
+      function flipCard(direction = 1) {
+        targetY = Math.round(targetY / 180) * 180 + direction * 180;
+      }
+
+      // Pointer Down (Mouse & Touch)
+      card.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+
+        isDragging = true;
+        hasDragged = false;
+        activePointerId = e.pointerId;
+        startClientX = e.clientX;
+        startClientY = e.clientY;
+        lastClientX = e.clientX;
+        lastMoveTime = performance.now();
+        velocityX = 0;
+
+        startAngleY = currentY;
+        hoverY = 0;
+
+        card.classList.add('dragging');
+        try {
+          card.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      });
+
+      // Pointer Move (Drag Rotation OR Desktop Hover Tilt)
+      card.addEventListener('pointermove', (e) => {
+        if (isDragging && e.pointerId === activePointerId) {
+          const dx = e.clientX - startClientX;
+          const dy = e.clientY - startClientY;
+
+          if (!hasDragged && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+            hasDragged = true;
+          }
+
+          const now = performance.now();
+          const dt = Math.max(now - lastMoveTime, 1);
+          velocityX = (e.clientX - lastClientX) / dt;
+          lastClientX = e.clientX;
+          lastMoveTime = now;
+
+          const cardWidth = Math.max(card.offsetWidth, 260);
+          const degreesPerPx = 180 / (cardWidth * 0.65);
+          targetY = startAngleY + dx * degreesPerPx;
+
+          const normalizedDy = Math.max(-1, Math.min(1, dy / (card.offsetHeight * 0.6)));
+          targetX = -normalizedDy * MAX_TILT_X;
+          return;
+        }
+
+        if (!isDragging && e.pointerType === 'mouse') {
+          const rect = card.getBoundingClientRect();
+          const relX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+          const relY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+
+          hoverY = relX * MAX_HOVER_Y;
+          targetX = -relY * (MAX_TILT_X * 0.55);
+        }
+      });
+
+      function endDrag(e) {
+        if (!isDragging || (e && e.pointerId !== activePointerId)) return;
+
+        isDragging = false;
+        activePointerId = null;
+        card.classList.remove('dragging');
+        targetX = 0;
+
+        if (!hasDragged) {
+          flipCard(1);
+        } else {
+          const baseSnap = Math.round(startAngleY / 180) * 180;
+          const deltaAngle = targetY - baseSnap;
+
+          if (Math.abs(deltaAngle) > 90) {
+            targetY = Math.round(targetY / 180) * 180;
+          } else if (Math.abs(velocityX) > 0.38) {
+            targetY = baseSnap + (velocityX > 0 ? 180 : -180);
+          } else {
+            targetY = baseSnap;
+          }
+        }
+      }
+
+      card.addEventListener('pointerup', endDrag);
+      card.addEventListener('pointercancel', endDrag);
+
+      card.addEventListener('pointerleave', () => {
+        if (!isDragging) {
+          hoverY = 0;
+          targetX = 0;
+        }
+      });
+
+      // Keyboard support: Left/Right arrows or Spacebar to flip
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowRight' || e.code === 'Space') {
+          e.preventDefault();
+          flipCard(1);
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          flipCard(-1);
+        }
+      });
+
+      // Smooth Animation Loop (Spring-like easing + Dynamic Shadow & Sheen)
+      function renderLoop() {
+        const desiredY = isDragging ? targetY : targetY + hoverY;
+        const easeY = isDragging ? 0.35 : 0.11;
+        const easeX = isDragging ? 0.25 : 0.12;
+
+        currentY += (desiredY - currentY) * easeY;
+        currentX += (targetX - currentX) * easeX;
+
+        card.style.transform = `rotateX(${currentX.toFixed(2)}deg) rotateY(${currentY.toFixed(2)}deg)`;
+
+        const radY = (currentY * Math.PI) / 180;
+        const cosY = Math.cos(radY);
+        const sinY = Math.sin(radY);
+        const shadowOffsetX = -sinY * 24;
+        const shadowOffsetY = 16 + currentX * 0.95;
+        const shadowScaleX = 0.85 + Math.abs(cosY) * 0.15;
+
+        cardShadow.style.transform = `translate3d(${shadowOffsetX.toFixed(1)}px, ${shadowOffsetY.toFixed(1)}px, -28px) scaleX(${shadowScaleX.toFixed(3)})`;
+        cardShadow.style.opacity = (0.48 + Math.abs(cosY) * 0.45).toFixed(2);
+
+        const normalizedAngle = ((currentY % 360) + 360) % 360;
+        const isShowingBack = normalizedAngle > 90 && normalizedAngle < 270;
+        const tiltIntensity = Math.min(1, Math.abs(sinY) * 1.4 + Math.abs(currentX) / 16);
+        const sheenPos = 50 + sinY * 45;
+        const sheenGradient = `linear-gradient(${115 + currentX * 2}deg, rgba(255,255,255,0) ${sheenPos - 35}%, rgba(255,255,255,0.58) ${sheenPos}%, rgba(255,255,255,0) ${sheenPos + 35}%)`;
+
+        if (isShowingBack) {
+          backSheen.style.background = sheenGradient;
+          backSheen.style.opacity = (tiltIntensity * 0.65).toFixed(2);
+          frontSheen.style.opacity = '0';
+        } else {
+          frontSheen.style.background = sheenGradient;
+          frontSheen.style.opacity = (tiltIntensity * 0.65).toFixed(2);
+          backSheen.style.opacity = '0';
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>
